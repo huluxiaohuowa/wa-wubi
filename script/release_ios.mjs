@@ -430,7 +430,9 @@ async function main() {
       }
       run("fastlane", options, { env: fastlaneEnvironment() });
     } else {
-      deliver(keyPath, releaseVersion, ["--ipa", ipa, "--build_number", releaseVersion,
+      run("fastlane", ["pilot", "upload", "--api_key_path", keyPath, "--app_identifier", bundleID,
+        "--ipa", ipa, "--skip_submission", "true"], { env: fastlaneEnvironment() });
+      deliver(keyPath, releaseVersion, ["--skip_binary_upload", "true", "--build_number", releaseVersion,
         "--submit_for_review", "true", "--automatic_release", String(parsed.has("--automatic-release"))]);
     }
   } finally {

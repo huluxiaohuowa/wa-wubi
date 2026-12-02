@@ -5,7 +5,7 @@
 - 产品名称为 **WA 五笔**，类别为工具，首发本地化为简体中文。
 - [海报墙](Poster-Wall.jpg) 供查看排版。上传使用 [六张独立 JPG](Upload/zh-Hans)，其中 iPhone 17 是 1206 × 2622，iPad 13 英寸是 2064 × 2752，iPhone Duo 内屏是 2853 × 2007。照片均来自模拟器里的真实输入、设置界面。
 - [简体中文商店文案](Metadata/zh-Hans)、[App Review 说明](Metadata/review_information/notes.txt)、[TestFlight 测试说明](TestFlight.zh-Hans.txt)。
-- [隐私政策](https://wa-wubi.fuluwa.top/privacy.html) 和 [支持入口](https://github.com/huluxiaohuowa/wa-wubi/issues)。
+- [隐私政策](https://wawubi.huluxiaohuowa.cn/privacy.html) 和 [支持入口](https://github.com/huluxiaohuowa/wa-wubi/issues)。
 - 首个公开版本使用应用描述。后续公开版本把这一版的实际变化写入 `Metadata/zh-Hans/release_notes.txt`。
 
 ## 账号和签名

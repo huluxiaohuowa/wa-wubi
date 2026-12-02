@@ -292,7 +292,7 @@ private struct OnlineLibraries: View {
     }
 
     private func catalogData<T>(_ file: String, max: Int, validate: (Data) throws -> T) async throws -> T {
-        let origin = URL(string: "https://wa-wubi.fuluwa.top/dictionaries/")!.appendingPathComponent(file)
+        let origin = URL(string: "https://wawubi.huluxiaohuowa.cn/dictionaries/")!.appendingPathComponent(file)
         let fallback = URL(string: "https://raw.githubusercontent.com/huluxiaohuowa/wawubi-web/main/dictionaries/")!.appendingPathComponent(file)
         do { return try validate(await download(origin, max: max)) }
         catch {
