@@ -141,6 +141,8 @@ struct MobileSettings: View {
                 NavigationLink("语音") { VoiceSettings(store: store) }
                 Link("使用指南", destination: URL(string: "https://wawubi.huluxiaohuowa.cn/")!)
                 Link("隐私政策", destination: URL(string: "https://wawubi.huluxiaohuowa.cn/privacy.html")!)
+                Text(verbatim: "粤ICP备2026195367号-2A")
+                Link("查询 APP 备案", destination: URL(string: "https://beian.miit.gov.cn/")!)
                 LabeledContent("版本", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
             }
         }
