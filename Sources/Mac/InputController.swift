@@ -28,6 +28,7 @@ final class InputController: IMKInputController {
     private var statusClear: DispatchWorkItem?
     private var observation: NSObjectProtocol?
     private var cloudObservation: NSObjectProtocol?
+    private var textActionSession: TextActionSession?
     private var predictionTask: Task<Void, Never>?
     private var glossTask: Task<Void, Never>?
     private var cloudSuggestions: [Candidate] = []
@@ -62,6 +63,7 @@ final class InputController: IMKInputController {
                 forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
             ) { [weak self] _ in
                 Self.shiftTap.cancel()
+                self?.textActionSession?.invalidate()
                 self?.stopSpeech()
                 self?.invalidateCloudContext()
                 self?.resetContinuousLearning()
@@ -70,7 +72,10 @@ final class InputController: IMKInputController {
         if cloudObservation == nil {
             cloudObservation = NotificationCenter.default.addObserver(
                 forName: CloudPredictionConfiguration.didChange, object: nil, queue: .main
-            ) { [weak self] _ in self?.invalidateCloudContext() }
+            ) { [weak self] _ in
+                self?.textActionSession?.invalidate()
+                self?.invalidateCloudContext()
+            }
         }
     }
 
@@ -88,6 +93,7 @@ final class InputController: IMKInputController {
     }
 
     override func deactivateServer(_ sender: Any!) {
+        textActionSession?.invalidate()
         stopSpeech()
         clearCloud()
         precedingText = ""
@@ -137,6 +143,7 @@ final class InputController: IMKInputController {
         // Secure Event Input is system-wide. The active text client can still deliver
         // events to its input method while a different process enables the protection.
         let secureInput = IsSecureEventInputEnabled()
+        if secureInput || event.type == .keyDown { textActionSession?.invalidate() }
         if secureInputActive != secureInput {
             secureInputActive = secureInput
             phraseLearning.reset()
@@ -232,7 +239,7 @@ final class InputController: IMKInputController {
 
     private func schedulePrediction(at target: IMKTextInput) {
         let config = CloudPredictionConfiguration.current
-        guard config.enabled, !state.english, state.mode != .english,
+        guard config.access.allowsAutomatic, !state.english, state.mode != .english,
               (2...32).contains(state.code.count),
               state.code.utf8.allSatisfy({ (97...122).contains($0) }),
               target.bundleIdentifier() != Bundle.main.bundleIdentifier,
@@ -270,7 +277,7 @@ final class InputController: IMKInputController {
         glossRequest = words
         glosses = [:]
         guard !words.isEmpty else { return }
-        let usesCloud = config.enabled && config.showsGlosses == true
+        let usesCloud = config.access.allowsAutomatic && config.showsGlosses == true
         let language = usesCloud ? config.translationLanguage : "英语"
         let cloudSelection = usesCloud && target.bundleIdentifier() != Bundle.main.bundleIdentifier
             ? target.selectedRange() : nil
@@ -604,7 +611,7 @@ final class InputController: IMKInputController {
             return
         }
         store.record(result.selections)
-        if CloudPredictionConfiguration.current.enabled {
+        if CloudPredictionConfiguration.current.access.allowsAutomatic {
             precedingText = String((precedingText + value).suffix(80))
         }
     }
@@ -718,10 +725,12 @@ final class InputController: IMKInputController {
         add("输简出繁", #selector(toggleTraditional(_:)), key: "t", modifiers: [.control, .option],
             checked: store.preferences.traditional)
         add(state.english ? "切换到中文" : "切换到英文", #selector(toggleLanguage(_:)))
-        if CloudPredictionConfiguration.current.enabled {
+        if CloudPredictionConfiguration.current.access.allowsManual {
             menu.addItem(.separator())
             add("问字…", #selector(askCloudCharacter(_:)))
+            add("润色选中文字…", #selector(polishSelection(_:)))
             add("翻译选中文字…", #selector(translateSelection(_:)))
+            if textActionSession?.canUndo == true { add("撤销文字替换", #selector(undoTextAction(_:))) }
         }
         menu.addItem(.separator())
         add("检查更新…", #selector(checkUpdates(_:)))
@@ -771,7 +780,7 @@ final class InputController: IMKInputController {
         NSWorkspace.shared.open(URL(string: "https://wa-wubi.fuluwa.top/")!)
     }
     @objc private func askCloudCharacter(_ sender: Any?) {
-        guard CloudPredictionConfiguration.current.enabled, !IsSecureEventInputEnabled() else { return }
+        guard CloudPredictionConfiguration.current.access.allowsManual, !IsSecureEventInputEnabled() else { return }
         let alert = NSAlert()
         alert.messageText = "问字"
         alert.informativeText = "输入字形、部件或读音，例如「三个木组成什么字」。"
@@ -788,22 +797,37 @@ final class InputController: IMKInputController {
                            instruction: "根据用户描述回答可能的汉字，简明说明读音、字义和组成。")
     }
 
-    @objc private func translateSelection(_ sender: Any?) {
+    @objc private func polishSelection(_ sender: Any?) { openTextAction(.polish) }
+    @objc private func translateSelection(_ sender: Any?) { openTextAction(.translate) }
+    @objc private func undoTextAction(_ sender: Any?) { textActionSession?.undo() }
+
+    private func openTextAction(_ action: TextAction) {
         let config = CloudPredictionConfiguration.current
-        guard config.enabled, !IsSecureEventInputEnabled(), let target = client() else { return }
+        guard config.access.allowsManual, !localInputOnly, !state.active,
+              Self.activeController === self, let target = client() else { return }
         let range = target.selectedRange()
         guard range.location != NSNotFound, (1...1500).contains(range.length),
-              let text = target.attributedSubstring(from: range)?.string, !text.isEmpty else {
-            Self.showCloudAnswer(title: "翻译选中文字", text: "请选中 1–1500 个字符后再试。")
+              let text = target.attributedSubstring(from: range)?.string,
+              let transaction = TextEditTransaction(original: text, range: range) else {
+            Self.showCloudAnswer(title: action.title + "选中文字", text: "请在可编辑输入框中选中 1–1500 个字符后再试。")
             return
         }
-        requestCloudAnswer(title: "翻译", input: String(text.prefix(1500)),
-                           instruction: "将用户给出的文本翻译成\(config.translationLanguage)。只返回译文。")
+        textActionSession?.close()
+        let application = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let session = TextActionSession(action: action, transaction: transaction, target: TextActionClient(target), config: config,
+                                        onClose: { [weak self] in self?.textActionSession = nil }) { [weak self] in
+            guard let self else { return false }
+            return Self.activeController === self && !self.localInputOnly && !self.state.active &&
+                self.client() as AnyObject? === target as AnyObject &&
+                NSWorkspace.shared.frontmostApplication?.processIdentifier == application
+        }
+        textActionSession = session
+        session.open()
     }
 
     private func requestCloudAnswer(title: String, input: String, instruction: String) {
         let config = CloudPredictionConfiguration.current
-        guard config.enabled, !IsSecureEventInputEnabled() else { return }
+        guard config.access.allowsManual, !IsSecureEventInputEnabled() else { return }
         Task { @MainActor in
             do {
                 let result = try await CloudPrediction.complete(instruction: instruction, input: input, config: config)

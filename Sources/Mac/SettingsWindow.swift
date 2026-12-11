@@ -6,7 +6,7 @@ import WubiCore
 
 enum SettingsPage: String, CaseIterable, Identifiable {
     case appearance = "外观", input = "输入", lexicon = "词库", cloud = "同步", speech = "语音", punctuation = "标点", applications = "应用规则", updates = "更新", about = "关于"
-    case prediction = "云联想"
+    case prediction = "文字服务"
     var id: Self { self }
     var symbol: String {
         switch self {
@@ -157,7 +157,7 @@ struct SettingsView: View {
                 Text("竖排").tag(true)
             }.pickerStyle(.segmented)
             Toggle("语言学习 · 显示候选译词", isOn: $languageLearningEnabled)
-            Text("内置离线英语释义。可在「云联想」中设置云端补充或其他目标语言。")
+            Text("内置离线英语释义。可在「文字服务」中设置云端补充或其他目标语言。")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

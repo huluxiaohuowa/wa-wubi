@@ -9,6 +9,7 @@ let package = Package(
         .target(name: "WubiCore", path: "Sources/Core"),
         .executableTarget(name: "WAWubi", dependencies: ["WubiCore"], path: "Sources/Mac"),
         .executableTarget(name: "WAInstaller", path: "Sources/Installer"),
+        .testTarget(name: "MacTests", dependencies: ["WAWubi", "WubiCore"], path: "Tests/MacTests"),
         .testTarget(name: "CoreTests", dependencies: ["WubiCore"], path: "Tests/CoreTests"),
     ]
 )

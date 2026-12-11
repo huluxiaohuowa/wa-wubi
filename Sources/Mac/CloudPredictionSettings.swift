@@ -1,4 +1,5 @@
 import SwiftUI
+import WubiCore
 
 struct CloudPredictionSettings: View {
     private static let languages = ["英语", "日语", "韩语", "法语", "德语", "西班牙语", "越南语",
@@ -13,8 +14,15 @@ struct CloudPredictionSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Toggle("启用云联想", isOn: $config.enabled)
-            Text("默认关闭。启用后，停顿时可能将本次拼音或五笔候选，以及本输入框内刚由 WA 五笔上屏的文字发给你填写的服务商。问字和翻译仅发送手动提交的文字。")
+            Picker("文字服务", selection: Binding(
+                get: { config.access },
+                set: { config.accessMode = $0; config.enabled = $0.allowsAutomatic }
+            )) {
+                Text("关闭").tag(TextServiceAccess.off)
+                Text("仅手动").tag(TextServiceAccess.manual)
+                Text("手动与自动").tag(TextServiceAccess.automatic)
+            }.pickerStyle(.segmented)
+            Text("默认关闭。「仅手动」可使用问字、润色和翻译，不自动发送候选或输入上下文。「手动与自动」还会在停顿时发送候选及本输入框内刚上屏的文字。")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -33,15 +41,23 @@ struct CloudPredictionSettings: View {
             Toggle("为语言学习提供云端译词", isOn: Binding(
                 get: { config.showsGlosses ?? false }, set: { config.showsGlosses = $0 }
             ))
-            .disabled(!config.enabled)
-            Text("在「外观」开启语言学习后，缺少本地释义的候选会发送给服务商，译成上面设置的目标语言。")
+            .disabled(!config.access.allowsAutomatic)
+            Text("仅「手动与自动」模式会发送缺少释义的候选。离线英语释义不受影响。")
                 .font(.callout)
                 .foregroundStyle(.secondary)
+            Text("保护术语（每行一项，保持原样及大小写）")
+            TextEditor(text: Binding(get: { config.protectedTerms ?? "" }, set: { config.protectedTerms = $0 }))
+                .font(.system(size: 13, design: .monospaced))
+                .frame(height: 65)
+                .border(Color.secondary.opacity(0.25))
+                .accessibilityLabel("保护术语")
+            Text("润色和翻译会在本地保护术语、数字、网址及反引号代码；结果校验通过后才允许替换。术语仅存本机，最多 200 项。")
+                .font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("保存设置", action: save)
                 Text(status).font(.callout).foregroundStyle(.secondary)
             }
-            Text("问字和翻译入口在输入法菜单。API Key 存在本机钥匙串。")
+            Text("问字、润色和翻译入口在输入法菜单。结果先预览再替换，可撤销。API Key 存在本机钥匙串。")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }

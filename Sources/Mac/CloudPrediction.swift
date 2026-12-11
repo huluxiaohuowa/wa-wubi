@@ -8,6 +8,9 @@ struct CloudPredictionConfiguration: Codable, Equatable {
     var model = ""
     var translationLanguage = "英语"
     var showsGlosses: Bool?
+    var accessMode: TextServiceAccess?
+    var protectedTerms: String?
+    var access: TextServiceAccess { .resolve(accessMode, legacyEnabled: enabled) }
 
     var endpoint: URL? { CloudCandidateService.endpoint(for: baseURL) }
 
@@ -22,8 +25,12 @@ struct CloudPredictionConfiguration: Codable, Equatable {
     static let didChange = Notification.Name("WAWubi.cloudPredictionDidChange")
 
     func save(key: String) throws {
-        if enabled && (endpoint == nil || model.isEmpty || translationLanguage.isEmpty) {
+        if access.allowsManual && (endpoint == nil || model.isEmpty || translationLanguage.isEmpty) {
             throw CloudPredictionError.configuration
+        }
+        guard (protectedTerms ?? "").utf16.count <= 8000,
+              ProtectedText.terms(from: protectedTerms ?? "").count <= 200 else {
+            throw CloudPredictionError.terms
         }
         let data = try JSONEncoder().encode(self)
         if let origin = credentialOrigin, key != CloudPredictionKeychain.read(origin: origin) {
@@ -35,11 +42,12 @@ struct CloudPredictionConfiguration: Codable, Equatable {
 }
 
 enum CloudPredictionError: LocalizedError {
-    case configuration, keychain, response
+    case configuration, keychain, response, terms
 
     var errorDescription: String? {
         switch self {
         case .configuration: return "请填写有效的服务地址、模型和翻译目标语言。"
+        case .terms: return "保护术语最多 200 项、共 8000 个字符。"
         case .keychain: return "无法保存云联想 API Key。"
         case .response: return "服务商没有返回可用结果。"
         }
@@ -86,7 +94,7 @@ enum CloudPrediction {
     typealias Input = CloudCandidateService.Input
 
     static func suggestions(_ input: Input, config: CloudPredictionConfiguration) async throws -> [String] {
-        guard config.enabled, let endpoint = config.endpoint, let origin = config.credentialOrigin else {
+        guard config.access.allowsAutomatic, let endpoint = config.endpoint, let origin = config.credentialOrigin else {
             throw CloudPredictionError.configuration
         }
         return try await CloudCandidateService.suggestions(input, endpoint: endpoint, model: config.model,
@@ -94,6 +102,7 @@ enum CloudPrediction {
     }
 
     static func glosses(_ words: [String], config: CloudPredictionConfiguration) async throws -> [String: String] {
+        guard config.access.allowsAutomatic else { throw CloudPredictionError.configuration }
         let data = try JSONEncoder().encode(words)
         let output = try await complete(
             instruction: "把列表中的每个中文词译成\(config.translationLanguage)。只返回 JSON 对象，键为原词，值为一个简短译词。不要代码围栏。",
@@ -109,11 +118,11 @@ enum CloudPrediction {
     }
 
     static func complete(instruction: String, input: String, config: CloudPredictionConfiguration,
-                         maxTokens: Int = 512) async throws -> String {
-        guard config.enabled, let endpoint = config.endpoint, let origin = config.credentialOrigin,
+                         maxTokens: Int = 512, outputLimit: Int = 4000) async throws -> String {
+        guard config.access.allowsManual, let endpoint = config.endpoint, let origin = config.credentialOrigin,
               !config.model.isEmpty else { throw CloudPredictionError.configuration }
         return try await CloudCandidateService.complete(instruction: instruction, input: input, endpoint: endpoint,
                                                         model: config.model, key: CloudPredictionKeychain.read(origin: origin),
-                                                        maxTokens: maxTokens)
+                                                        maxTokens: maxTokens, outputLimit: outputLimit)
     }
 }

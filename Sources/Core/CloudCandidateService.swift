@@ -63,6 +63,7 @@ public enum CloudCandidateService {
         struct Choice: Decodable {
             struct Message: Decodable { let content: String? }
             let message: Message
+            let finish_reason: String?
         }
         let choices: [Choice]
     }
@@ -97,7 +98,7 @@ public enum CloudCandidateService {
     }
 
     public static func complete(instruction: String, input: String, endpoint: URL,
-                                model: String, key: String, maxTokens: Int = 512) async throws -> String {
+                                model: String, key: String, maxTokens: Int = 512, outputLimit: Int = 4000) async throws -> String {
         guard !model.isEmpty else { throw Failure.configuration }
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
@@ -112,7 +113,8 @@ public enum CloudCandidateService {
         guard (200..<300).contains(http.statusCode) else { throw Failure.http(http.statusCode) }
         guard let result = try? JSONDecoder().decode(Response.self, from: data),
               let text = result.choices.first?.message.content?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !text.isEmpty else { throw Failure.response }
-        return String(text.prefix(4000))
+              result.choices.first?.finish_reason != "length",
+              !text.isEmpty, text.count <= outputLimit else { throw Failure.response }
+        return text
     }
 }
